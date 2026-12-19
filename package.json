@@ -1,6 +1,6 @@
 {
   "name": "dsh-airouter-balance",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Shows your Airouter account balance quietly below the DSH composer.",
   "license": "MIT",
   "author": "fengzc (https://github.com/fengzc)",

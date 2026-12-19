@@ -1,5 +1,5 @@
 window.__ModuleLoader__.load({
-  id: '@local/airouter-balance-left',
+  id: 'dsh-airouter-balance',
   factory(require) {
     const React = require('react')
     const h = React.createElement

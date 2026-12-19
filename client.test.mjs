@@ -16,7 +16,7 @@ let def
 const styles=[]
 const doc={createElement:()=>({textContent:'',id:'',isConnected:false,remove(){this.removed=true}}),head:{append(x){styles.push(x);x.isConnected=true}}}
 vm.runInNewContext(built,{window:{__ModuleLoader__:{load(d){def=d}}},document:doc})
-assert.equal(def.id,'@local/airouter-balance-left')
+assert.equal(def.id,'dsh-airouter-balance')
 const React={createElement:(type,props,...children)=>({type,props:props||{},children}),Fragment:Symbol('Fragment'),useSyncExternalStore:(sub,get)=>get(),useEffect(){},useRef:value=>({current:value}),useState:initial=>[typeof initial==='function'?initial():{status:'ready',data:{ok:true,available:12.34,currency:'USD',updatedAt:Date.now()}},()=>{}],useCallback:f=>f}
 const plugin=def.factory(id=>id==='react'?React:null)
 assert.deepEqual(Array.from(plugin.inject),['slots','locale'])
