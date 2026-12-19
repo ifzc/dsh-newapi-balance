@@ -1,21 +1,22 @@
 {
-  "name": "dsh-airouter-balance",
-  "version": "1.2.1",
-  "description": "Shows your Airouter account balance quietly below the DSH composer.",
+  "name": "dsh-newapi-balance",
+  "version": "2.0.0",
+  "description": "Shows your New API account balance as a compact icon and amount below the DSH composer.",
   "license": "MIT",
   "author": "fengzc (https://github.com/fengzc)",
   "repository": {
     "type": "git",
-    "url": "https://github.com/ifzc/dsh-airouter-balance.git"
+    "url": "https://github.com/ifzc/dsh-newapi-balance.git"
   },
-  "homepage": "https://github.com/ifzc/dsh-airouter-balance#readme",
+  "homepage": "https://github.com/ifzc/dsh-newapi-balance#readme",
   "bugs": {
-    "url": "https://github.com/ifzc/dsh-airouter-balance/issues"
+    "url": "https://github.com/ifzc/dsh-newapi-balance/issues"
   },
   "keywords": [
     "dsh",
     "deepseek-harness",
-    "airouter",
+    "new-api",
+    "newapi",
     "plugin"
   ],
   "type": "module",

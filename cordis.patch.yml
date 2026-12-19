@@ -1,8 +1,3 @@
 - insert:
-    - id: airouter-balance
-      name: "dsh-airouter-balance"
-      config:
-        baseURL: https://airouter.ziggie.cn/v1
-        apiKeyEnv: OPENAI_API_KEY
-        accessTokenRef: AIROUTER_ACCESS_TOKEN
-        accountIdRef: AIROUTER_ACCOUNT_ID
+    - id: newapi-balance
+      name: "dsh-newapi-balance"

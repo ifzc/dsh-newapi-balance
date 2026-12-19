@@ -1,17 +1,20 @@
 window.__ModuleLoader__.load({
-  id: 'dsh-airouter-balance',
+  id: 'dsh-newapi-balance',
   factory(require) {
     const React = require('react')
     const h = React.createElement
-    const { useCallback, useEffect, useRef, useState } = React
-    const API = '/plugins/airouter-balance/balance?refresh=1'
+    const { useCallback, useEffect, useId, useRef, useState } = React
+    const API = '/plugins/newapi-balance/balance?refresh=1'
+    const CONFIG = '/plugins/newapi-balance/config'
+    const CHANGED = 'newapi-balance:config-changed'
     const css = `
-      .airouter-balance-dock {
+      .newapi-balance-dock {
         order: 2;
         box-sizing: border-box;
         display: inline-flex;
         flex: none;
         align-items: center;
+        gap: 5px;
         padding: 1px 8px;
         border-radius: var(--dsw-radius-sm);
         color: var(--dsw-alias-label-tertiary);
@@ -21,9 +24,58 @@ window.__ModuleLoader__.load({
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }
+      .newapi-balance-icon { display: block; flex: none; width: 14px; height: 14px; }
+      .newapi-settings { display: flex; flex-direction: column; gap: 15px; box-sizing: border-box; max-width: 640px; padding: 4px 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
+      .newapi-settings-lead { margin: 0; color: var(--dsw-alias-label-secondary); }
+      .newapi-settings-field { display: flex; flex-direction: column; gap: 5px; }
+      .newapi-settings-field label { width: fit-content; font-weight: 500; color: var(--dsw-alias-label-primary); }
+      .newapi-settings-field input { box-sizing: border-box; width: 100%; min-width: 0; height: 34px; padding: 0 10px; border: 1px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-md); outline: none; background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-primary); font: inherit; }
+      .newapi-settings-field input::placeholder { color: var(--dsw-alias-label-caption); opacity: 1; }
+      .newapi-settings-field input:focus-visible { border-color: var(--dsw-alias-label-secondary); box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
+      .newapi-settings-field input[aria-invalid="true"] { border-color: var(--dsw-alias-state-error-primary, #cf5348); }
+      .newapi-settings-hint { margin: 0; color: var(--dsw-alias-label-caption); font-size: 12px; line-height: 18px; }
+      .newapi-settings-error { margin: 0; color: var(--dsw-alias-state-error-primary, #cf5348); font-size: 12px; line-height: 18px; }
+      .newapi-settings-footer { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+      .newapi-settings-save { height: 30px; padding: 0 14px; border: 1px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-md); background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); font: inherit; font-weight: 500; cursor: pointer; }
+      .newapi-settings-save:hover:not(:disabled) { border-color: var(--dsw-alias-label-tertiary); }
+      .newapi-settings-save:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
+      .newapi-settings-save:disabled { opacity: .55; cursor: default; }
+      .newapi-settings-notice { margin: 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+      .newapi-settings-notice[data-tone="error"] { color: var(--dsw-alias-state-error-primary, #cf5348); }
     `
     const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: 2, maximumFractionDigits: 2 })
     const yuan = new Intl.NumberFormat('zh-CN', { style: 'currency', currency: 'CNY', minimumFractionDigits: 2, maximumFractionDigits: 2 })
+    const formatMoney = (data) => (data.currency === 'CNY' ? yuan : dollars).format(data.available)
+    const ERROR_KEYS = {
+      'invalid-site': 'siteInvalid', 'invalid-user-id': 'userIdInvalid', 'missing-token': 'tokenRequired', 'invalid-token': 'tokenInvalid',
+      'auth-failed': 'authFailed', 'wrong-site': 'wrongSite', unsupported: 'unsupported', unavailable: 'networkFailed',
+    }
+
+    function validateSite(raw) {
+      if (typeof raw !== 'string' || raw.length > 2048) return ''
+      let url
+      try { url = new URL(raw.trim()) } catch { return '' }
+      if (url.username || url.password || url.search || url.hash) return ''
+      if (url.protocol !== 'https:' && !(url.protocol === 'http:' && ['localhost', '127.0.0.1', '::1'].includes(url.hostname.toLowerCase()))) return ''
+      const suffix = url.pathname.replace(/\/+$/, '')
+      if (suffix !== '' && suffix !== '/v1' && suffix !== '/api') return ''
+      return url.origin
+    }
+    function validateUserId(raw) {
+      const text = String(raw).trim()
+      if (!/^\d+$/.test(text)) return ''
+      const id = Number(text)
+      return Number.isSafeInteger(id) && id > 0 ? String(id) : ''
+    }
+    function BalanceIcon() {
+      return h('svg', { className: 'newapi-balance-icon', viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true },
+        h('path', {
+          d: 'M21 12a2.25 2.25 0 0 0-2.25-2.25H15a3 3 0 1 1-6 0H5.25A2.25 2.25 0 0 0 3 12m18 0v6a2.25 2.25 0 0 1-2.25 2.25H5.25A2.25 2.25 0 0 1 3 18v-6m18 0V9M3 12V9m18 0a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 9m18 0V6a2.25 2.25 0 0 0-2.25-2.25H5.25A2.25 2.25 0 0 0 3 6v3',
+          stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round',
+        }),
+      )
+    }
+
     function Balance({ t, useSessionStatus }) {
       const [state, setState] = useState({ status: 'loading', data: null })
       const active = useRef(true)
@@ -71,12 +123,14 @@ window.__ModuleLoader__.load({
           if (document.visibilityState === 'visible' && Date.now() - lastAttempt.current >= 60_000) void refresh()
         }
         document.addEventListener('visibilitychange', onVisible)
+        window.addEventListener(CHANGED, refresh)
         return () => {
           active.current = false
           request.current++
           abort.current?.abort()
           window.clearInterval(clock)
           document.removeEventListener('visibilitychange', onVisible)
+          window.removeEventListener(CHANGED, refresh)
         }
       }, [refresh])
 
@@ -89,15 +143,149 @@ window.__ModuleLoader__.load({
       }, [runningCount, refresh])
 
       const { status, data } = state
-      const display = data
-        ? (data.currency === 'CNY' ? yuan : dollars).format(data.available)
-        : status === 'error' ? '—' : '…'
+      const display = data ? formatMoney(data) : status === 'error' ? '—' : '…'
+      const label = `${t('balance')} ${display}`
       return h('span', {
-        className: 'airouter-balance-dock',
-        'data-airouter-balance': '',
+        className: 'newapi-balance-dock',
+        'data-newapi-balance': '',
         role: 'status',
-        'aria-label': `${t('balance')} ${display}`,
-      }, `${t('balance')} ${display}`)
+        'aria-label': label,
+        title: label,
+      }, h(BalanceIcon), h('span', { className: 'newapi-balance-value' }, display))
+    }
+
+    function SettingsForm({ t }) {
+      const [values, setValues] = useState({ siteUrl: '', userId: '', accessToken: '' })
+      const [hasSavedToken, setHasSavedToken] = useState(false)
+      const [load, setLoad] = useState('loading')
+      const [errors, setErrors] = useState({})
+      const [notice, setNotice] = useState({ text: '', error: false })
+      const [saving, setSaving] = useState(false)
+      const alive = useRef(true)
+      const siteId = useId()
+      const userIdInputId = useId()
+      const tokenId = useId()
+
+      useEffect(() => {
+        alive.current = true
+        const controller = new AbortController()
+        fetch(CONFIG, { cache: 'no-store', credentials: 'same-origin', headers: { Accept: 'application/json' }, signal: controller.signal })
+          .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json() })
+          .then(result => {
+            if (!alive.current) return
+            if (!result?.ok) throw new Error('configuration unavailable')
+            setValues({ siteUrl: result.siteUrl ?? '', userId: result.userId ?? '', accessToken: '' })
+            setHasSavedToken(result.hasAccessToken === true)
+            setLoad('ready')
+          })
+          .catch(() => { if (alive.current) setLoad('failed') })
+        return () => { alive.current = false; controller.abort() }
+      }, [])
+
+      const update = (field) => (event) => {
+        const value = event.target.value
+        setValues(old => ({ ...old, [field]: value }))
+        setErrors(old => {
+          if (!old[field]) return old
+          const next = { ...old }
+          delete next[field]
+          return next
+        })
+        if (notice.text) setNotice({ text: '', error: false })
+      }
+
+      async function submit(event) {
+        event.preventDefault()
+        if (saving) return
+        const site = validateSite(values.siteUrl)
+        const userId = validateUserId(values.userId)
+        const accessToken = values.accessToken.trim()
+        const nextErrors = {}
+        if (!site) nextErrors.siteUrl = t('siteInvalid')
+        if (!userId) nextErrors.userId = t('userIdInvalid')
+        if (!accessToken && !hasSavedToken) nextErrors.accessToken = t('tokenRequired')
+        else if (accessToken && /\s/.test(accessToken)) nextErrors.accessToken = t('tokenInvalid')
+        setErrors(nextErrors)
+        if (Object.keys(nextErrors).length > 0) return
+        setSaving(true)
+        setNotice({ text: '', error: false })
+        const controller = new AbortController()
+        const timeout = setTimeout(() => controller.abort(), 12000)
+        try {
+          const response = await fetch(CONFIG, {
+            method: 'POST',
+            cache: 'no-store',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+            body: JSON.stringify({ siteUrl: site, userId, accessToken }),
+            signal: controller.signal,
+          })
+          let result = null
+          try { result = await response.json() } catch {}
+          if (!response.ok || !result?.ok) {
+            const key = ERROR_KEYS[result?.error] ?? 'saveFailed'
+            if (result?.error === 'invalid-site') setErrors({ siteUrl: t(key) })
+            else if (result?.error === 'invalid-user-id') setErrors({ userId: t(key) })
+            else if (result?.error === 'missing-token' || result?.error === 'invalid-token') setErrors({ accessToken: t(key) })
+            else setNotice({ text: t(key), error: true })
+            return
+          }
+          if (!alive.current) return
+          setHasSavedToken(result.hasAccessToken === true)
+          setValues({ siteUrl: result.siteUrl, userId: result.userId, accessToken: '' })
+          setNotice({ text: t('saved'), error: false })
+          window.dispatchEvent(new Event(CHANGED))
+          // Check the entered credentials once, giving field-specific feedback.
+          try {
+            const probe = await fetch(API, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
+            const reading = await probe.json()
+            if (!alive.current) return
+            if (reading?.ok) setNotice({ text: `${t('saved')} · ${t('currentBalance')}${formatMoney(reading)}`, error: false })
+            else setNotice({ text: `${t('saved')} · ${t(ERROR_KEYS[reading?.error] ?? 'networkFailed')}`, error: true })
+          } catch {
+            if (alive.current) setNotice({ text: t('savedUnverified'), error: true })
+          }
+        } catch {
+          if (alive.current) setNotice({ text: t('saveFailed'), error: true })
+        } finally {
+          clearTimeout(timeout)
+          if (alive.current) setSaving(false)
+        }
+      }
+
+      if (load === 'loading') return h('p', { className: 'newapi-settings-lead' }, t('loadingSettings'))
+      if (load === 'failed') return h('p', { className: 'newapi-settings-error', role: 'alert' }, t('loadFailed'))
+
+      const field = (id, fieldName, label, hint, props = {}) => {
+        const error = errors[fieldName]
+        return h('div', { className: 'newapi-settings-field', key: fieldName },
+          h('label', { htmlFor: id }, label),
+          h('input', {
+            id, name: fieldName, value: values[fieldName], disabled: saving, spellCheck: false,
+            'aria-invalid': error ? 'true' : undefined,
+            'aria-describedby': `${id}-hint${error ? ` ${id}-error` : ''}`,
+            onChange: update(fieldName), ...props,
+          }),
+          h('p', { className: 'newapi-settings-hint', id: `${id}-hint` }, hint),
+          error ? h('p', { className: 'newapi-settings-error', id: `${id}-error`, role: 'alert' }, error) : null,
+        )
+      }
+
+      return h('form', { className: 'newapi-settings', onSubmit: submit, noValidate: true },
+        h('p', { className: 'newapi-settings-lead' }, t('settingsIntro')),
+        field(siteId, 'siteUrl', t('siteUrl'), t('siteUrlHint'), { type: 'url', inputMode: 'url', placeholder: 'https://newapi.example.com', autoComplete: 'url' }),
+        field(userIdInputId, 'userId', t('userId'), t('userIdHint'), { type: 'text', inputMode: 'numeric', placeholder: '12345', autoComplete: 'off' }),
+        field(tokenId, 'accessToken', t('accessToken'), t('accessTokenHint'), { type: 'password', placeholder: hasSavedToken ? t('tokenSavedPlaceholder') : t('tokenPlaceholder'), autoComplete: 'new-password' }),
+        h('div', { className: 'newapi-settings-footer' },
+          h('button', { className: 'newapi-settings-save', type: 'submit', disabled: saving }, saving ? t('saving') : t('save')),
+          notice.text ? h('p', { className: 'newapi-settings-notice', role: 'status', 'data-tone': notice.error ? 'error' : 'ok' }, notice.text) : null,
+        ),
+      )
+    }
+
+    function SettingsPanel({ view, t }) {
+      if (view === 'summary') return t('settingsSummary')
+      return h(SettingsForm, { t })
     }
 
     return {
@@ -105,22 +293,84 @@ window.__ModuleLoader__.load({
       apply(ctx) {
         if (typeof document === 'undefined') return
         const style = document.createElement('style')
-        style.id = 'airouter-balance-dock-style'
+        style.id = 'newapi-balance-style'
         style.textContent = css
         document.head.append(style)
         ctx.effect(() => () => style.remove())
-        const disposeLocale = ctx.locale.register('airouterBalance', {
-          en: { balance: 'Balance' },
-          zh: { balance: '余额' },
+        const disposeLocale = ctx.locale.register('newapiBalance', {
+          en: {
+            balance: 'New API balance',
+            settingsSummary: 'New API site, user ID, and access token',
+            settingsIntro: 'Enter your New API account details. The access token is sent only to this local DSH host and is never shown again after saving.',
+            siteUrl: 'Site URL',
+            siteUrlHint: 'Root address of your New API site, for example https://newapi.example.com. Use HTTPS for remote sites.',
+            siteInvalid: 'Enter a valid New API site address. Use HTTPS unless the site is localhost.',
+            userId: 'Numeric user ID',
+            userIdHint: 'Your New-Api-User number from New API account details. This is not your login name, email, or model API key.',
+            userIdInvalid: 'Enter the numeric New API user ID (a positive whole number), not your login name or email.',
+            accessToken: 'Access token',
+            accessTokenHint: 'A personal Access Token from New API settings, not a sk- model API key. Leave blank to keep the saved token.',
+            tokenPlaceholder: 'Paste your New API access token',
+            tokenSavedPlaceholder: 'Saved — leave blank to keep it',
+            tokenRequired: 'Enter your New API access token.',
+            tokenInvalid: 'The access token must not contain whitespace.',
+            save: 'Save',
+            saving: 'Saving…',
+            saved: 'Saved. Your New API balance will update below the composer.',
+            savedUnverified: 'Saved, but the balance could not be checked yet. Check the site address and network.',
+            loadingSettings: 'Loading New API settings…',
+            loadFailed: 'Could not load New API settings. Refresh the page and try again.',
+            saveFailed: 'Could not save New API settings. Try again.',
+            authFailed: 'The site rejected the user ID or access token. Check that both belong to the same account.',
+            wrongSite: 'The site did not return the New API account endpoint. Check the site URL.',
+            unsupported: 'The site responded, but not with a supported New API balance format.',
+            networkFailed: 'Could not read the balance. Check the site URL and network.',
+            currentBalance: 'Current balance: ',
+          },
+          zh: {
+            balance: 'New API 余额',
+            settingsSummary: 'New API 站点、用户 ID 与访问令牌',
+            settingsIntro: '填写你的 New API 账户信息。访问令牌只提交给本机 DSH，保存后不会再次显示。',
+            siteUrl: '站点地址',
+            siteUrlHint: 'New API 站点根地址，例如 https://newapi.example.com。非本机地址必须使用 HTTPS。',
+            siteInvalid: '请输入有效的 New API 站点地址。非 localhost 地址必须使用 HTTPS。',
+            userId: '数字用户 ID',
+            userIdHint: 'New API 账户信息中的 New-Api-User 数字编号。不是登录用户名、邮箱或模型 API Key。',
+            userIdInvalid: '请输入纯数字的 New API 用户 ID，不是登录用户名或邮箱。',
+            accessToken: '访问令牌（Access Token）',
+            accessTokenHint: '在 New API 个人设置中生成的访问令牌，不是 sk- 开头的模型 API Key。留空表示保留已保存的令牌。',
+            tokenPlaceholder: '粘贴 New API 访问令牌',
+            tokenSavedPlaceholder: '已保存，留空保持不变',
+            tokenRequired: '请填写 New API 访问令牌。',
+            tokenInvalid: '访问令牌不能包含空白字符。',
+            save: '保存并验证',
+            saving: '正在保存…',
+            saved: '已保存，输入框下方会显示你的 New API 余额。',
+            savedUnverified: '已保存，但暂时无法验证余额。请检查站点地址或网络。',
+            loadingSettings: '正在读取 New API 设置…',
+            loadFailed: '无法读取 New API 设置。请刷新页面后重试。',
+            saveFailed: '保存 New API 设置失败，请重试。',
+            authFailed: '站点拒绝了该用户 ID 或访问令牌，请检查两者是否属于同一账户。',
+            wrongSite: '该站点没有返回 New API 的账户接口，请检查站点地址。',
+            unsupported: '站点已响应，但不是受支持的 New API 余额格式。',
+            networkFailed: '无法读取余额，请检查站点地址和网络。',
+            currentBalance: '当前余额：',
+          },
         })
         ctx.effect(() => () => disposeLocale())
-        const unregister = ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+        const unregisterBalance = ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
           name: 'conversation.composer.dock',
-          id: 'airouter-balance',
+          id: 'newapi-balance',
           order: 2,
-          locale: 'airouterBalance',
+          locale: 'newapiBalance',
         }, Balance))
-        ctx.effect(() => () => unregister?.())
+        ctx.effect(() => () => unregisterBalance?.())
+        const unregisterSettings = ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
+          name: 'plugins.row.config',
+          key: 'dsh-newapi-balance#newapi-balance',
+          locale: 'newapiBalance',
+        }, SettingsPanel))
+        ctx.effect(() => () => unregisterSettings?.())
       },
     }
   },
