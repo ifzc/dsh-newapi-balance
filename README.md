@@ -6,13 +6,29 @@
 
 ## 安装
 
-在 DSH 的 **Plugins → Add plugin** 中粘贴：
+1. 打开 DSH 的 **Plugins** 页面，点击 **Add plugin**。
+2. 在输入框中粘贴：
 
-`https://github.com/ifzc/dsh-newapi-balance`
+   `https://github.com/ifzc/dsh-newapi-balance`
 
-或者让 DSH 助手调用 `plugin_manager` 的 `install_bundle`，目标填 `github:ifzc/dsh-newapi-balance`。
+3. 确认信任提示并点击 **Install**。安装完成后，**New API balance** 会出现在已安装插件中。
+4. 打开 **Plugins → New API balance** 的配置页，按下一节填写站点信息。
 
-没有运行时 npm 依赖，不需要自己构建。测试环境：DSH Desktop `0.3.0-rc.4`。
+也可以直接让 DSH 助手安装 GitHub 插件：`github:ifzc/dsh-newapi-balance`。
+
+没有运行时 npm 依赖，不需要自己构建或安装 Node.js。测试环境：DSH Desktop `0.3.0-rc.4`。
+
+## 更新
+
+本插件直接从 GitHub 安装，没有发布到 npm，也不在官方插件索引里。因此 DSH 不会对此安装来源显示自动的 **Update available**；需要安装者手动重装最新版本：
+
+1. 打开 **Plugins → 已安装插件 → New API balance → Remove（移除）**，并按界面提示确认。
+2. 再次点击 **Add plugin**，粘贴同一个地址 `https://github.com/ifzc/dsh-newapi-balance` 并安装。
+3. 已填写的站点地址、数字用户 ID、访问令牌保存在 DSH 凭据存储中，**移除插件不会删除这些设置，不需要重新填写**。如果页面仍显示旧版，刷新一次 DSH 页面即可。
+
+也可以直接告诉 DSH 助手：“卸载 `dsh-newapi-balance`，再从 GitHub 重新安装最新版本”。
+
+插件版本显示在 **Plugins** 的插件卡片上；新版本会记录在 [GitHub Releases](https://github.com/ifzc/dsh-newapi-balance/releases)。
 
 ## 填写站点信息
 
@@ -28,7 +44,7 @@
 
 > 为什么不是“站点用户名”？ New API 的 `/api/user/self` 在请求头 `New-Api-User` 中要求的是数字用户 ID；把登录用户名填进去会被拒绝。因此这里明确使用“数字用户 ID”，没有设置一个会误导人的用户名字段。
 
-## 数据与更新
+## 余额刷新时机
 
 - 打开会话时读取一次；DSH 的运行中会话数量下降（生成回合结束）时自动更新。
 - 5 分钟低频兜底；页面从后台回到前台且读数超过 60 秒时也会更新。宿主端合并并发请求。
