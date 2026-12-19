@@ -57,4 +57,4 @@
 
 ## 许可与署名
 
-[MIT](./LICENSE) · 作者：[@fengzc](https://github.com/fengzc)
+[MIT](./LICENSE) · 作者：[@ifzc](https://github.com/ifzc)
