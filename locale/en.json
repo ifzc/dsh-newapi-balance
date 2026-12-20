@@ -1,3 +1,3 @@
 {
-  "meta": { "title": "New API balance", "description": "Shows your New API balance as a small icon and amount below the composer; updates after turns." }
+  "meta": { "title": "New API balance", "description": "Shows your New API balance as a small icon and amount below the composer. Click it to edit settings, see the masked token, or refresh the balance." }
 }

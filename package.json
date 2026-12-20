@@ -1,6 +1,6 @@
 {
   "name": "dsh-newapi-balance",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "description": "Shows your New API account balance as a compact icon and amount below the DSH composer.",
   "license": "MIT",
   "author": "ifzc (https://github.com/ifzc)",

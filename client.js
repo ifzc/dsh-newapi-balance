@@ -2,6 +2,7 @@
   id: 'dsh-newapi-balance',
   factory(require) {
     const React = require('react')
+    const { createPortal } = require('react-dom')
     const h = React.createElement
     const { useCallback, useEffect, useId, useRef, useState } = React
     const API = '/plugins/newapi-balance/balance?refresh=1'
@@ -15,6 +16,10 @@
         flex: none;
         align-items: center;
         gap: 5px;
+        appearance: none;
+        margin: 0;
+        border: 0;
+        background: transparent;
         padding: 1px 8px;
         border-radius: var(--dsw-radius-sm);
         color: var(--dsw-alias-label-tertiary);
@@ -23,8 +28,29 @@
         line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px));
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
+        cursor: pointer;
       }
+      .newapi-balance-dock:hover, .newapi-balance-dock[aria-expanded="true"] { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-secondary); }
+      .newapi-balance-dock:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
       .newapi-balance-icon { display: block; flex: none; width: 14px; height: 14px; }
+      .newapi-popover { position: fixed; z-index: 10000; box-sizing: border-box; overflow: auto; padding: 14px 16px 16px; border: 1px solid var(--dsw-alias-border-l1); border-radius: var(--dsw-radius-lg, 12px); background: var(--dsw-alias-bg-module-platform); color: var(--dsw-alias-label-primary); box-shadow: 0 12px 32px rgba(0, 0, 0, .2), 0 2px 8px rgba(0, 0, 0, .08); font: inherit; }
+      .newapi-popover-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+      .newapi-popover-title { margin: 0; font-size: 14px; font-weight: 600; line-height: 22px; color: var(--dsw-alias-label-primary); }
+      .newapi-popover-balance { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; margin-top: 2px; color: var(--dsw-alias-label-secondary); font-size: 13px; line-height: 20px; font-variant-numeric: tabular-nums; }
+      .newapi-popover-balance-error { flex-basis: 100%; margin: 2px 0 0; color: var(--dsw-alias-state-error-primary, #cf5348); font-size: 12px; line-height: 18px; }
+      .newapi-popover-actions { display: flex; flex: none; align-items: center; gap: 2px; }
+      .newapi-icon-button { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; border-radius: var(--dsw-radius-sm); background: transparent; color: var(--dsw-alias-label-tertiary); cursor: pointer; }
+      .newapi-icon-button:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover); color: var(--dsw-alias-label-primary); }
+      .newapi-icon-button:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, var(--dsw-alias-state-business-primary)); }
+      .newapi-icon-button:disabled { cursor: default; opacity: .55; }
+      .newapi-icon-button svg { display: block; width: 16px; height: 16px; }
+      .newapi-icon-button[data-spinning="true"] svg { animation: newapi-balance-spin .8s linear infinite; }
+      @keyframes newapi-balance-spin { to { transform: rotate(360deg); } }
+      @media (prefers-reduced-motion: reduce) { .newapi-icon-button[data-spinning="true"] svg { animation: none; } }
+      .newapi-popover .newapi-settings { max-width: none; padding: 0; gap: 12px; }
+      .newapi-popover .newapi-settings-lead { font-size: 12px; line-height: 18px; }
+      .newapi-token-mask { display: flex; align-items: baseline; gap: 6px; margin: -2px 0 0; color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px; }
+      .newapi-token-mask code { min-width: 0; color: var(--dsw-alias-label-secondary); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; letter-spacing: .02em; overflow-wrap: anywhere; }
       .newapi-settings { display: flex; flex-direction: column; gap: 15px; box-sizing: border-box; max-width: 640px; padding: 4px 0; color: var(--dsw-alias-label-primary); font-size: 13px; line-height: 20px; }
       .newapi-settings-lead { margin: 0; color: var(--dsw-alias-label-secondary); }
       .newapi-settings-field { display: flex; flex-direction: column; gap: 5px; }
@@ -75,13 +101,43 @@
         }),
       )
     }
+    function RefreshIcon() {
+      return h('svg', { viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true },
+        h('path', { d: 'M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8M21 3v5h-5M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16M8 16H3v5', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round' }),
+      )
+    }
+    function CloseIcon() {
+      return h('svg', { viewBox: '0 0 24 24', fill: 'none', 'aria-hidden': true },
+        h('path', { d: 'M6 6l12 12M18 6L6 18', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' }),
+      )
+    }
+    function popoverPosition(rect) {
+      const margin = 8
+      const gap = 8
+      const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 380
+      const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 600
+      const width = Math.min(380, Math.max(0, viewportWidth - margin * 2))
+      const left = Math.max(margin, Math.min(rect.right - width, viewportWidth - width - margin))
+      const spaceAbove = rect.top - gap - margin
+      const spaceBelow = viewportHeight - rect.bottom - gap - margin
+      if (spaceAbove >= 240 || spaceAbove >= spaceBelow) {
+        const bottom = Math.max(margin, viewportHeight - rect.top + gap)
+        return { left, bottom, width, maxHeight: Math.max(120, viewportHeight - bottom - margin) }
+      }
+      const top = Math.max(margin, rect.bottom + gap)
+      return { left, top, width, maxHeight: Math.max(120, viewportHeight - top - margin) }
+    }
 
     function Balance({ t, useSessionStatus }) {
-      const [state, setState] = useState({ status: 'loading', data: null })
+      const [state, setState] = useState({ status: 'loading', data: null, error: null })
+      const [busy, setBusy] = useState(false)
+      const [open, setOpen] = useState(false)
+      const [position, setPosition] = useState(null)
       const active = useRef(true)
       const request = useRef(0)
       const abort = useRef(null)
-      const lastAttempt = useRef(0)
+      const trigger = useRef(null)
+      const panel = useRef(null)
       const runningCount = useSessionStatus(snapshot => {
         let running = 0
         for (const status of snapshot.values()) if (status.running === true) running++
@@ -94,7 +150,7 @@
         _optionalChain([abort, 'access', _ => _.current, 'optionalAccess', _2 => _2.abort, 'call', _3 => _3()])
         const controller = new AbortController()
         abort.current = controller
-        lastAttempt.current = Date.now()
+        setBusy(true)
         const timeout = setTimeout(() => controller.abort(), 11000)
         let next
         try {
@@ -106,30 +162,22 @@
         } finally { clearTimeout(timeout) }
         if (!active.current || id !== request.current) return
         if (_optionalChain([next, 'optionalAccess', _4 => _4.ok]) && typeof next.currency === 'string' && Number.isFinite(next.available)) {
-          setState({ status: 'ready', data: next })
+          setState({ status: 'ready', data: next, error: null })
         } else {
-          setState(old => ({ status: 'error', data: old.data }))
+          setState(old => ({ status: 'error', data: old.data, error: _nullishCoalesce(_optionalChain([next, 'optionalAccess', _5 => _5.error]), () => ( 'unavailable')) }))
         }
+        setBusy(false)
       }, [])
 
       useEffect(() => {
         active.current = true
+        // Read once when the reading first mounts; this is not a recurring timer.
         void refresh()
-        // A low-frequency fallback for balance changes made elsewhere.
-        const clock = window.setInterval(() => {
-          if (document.visibilityState === 'visible') void refresh()
-        }, 300000)
-        const onVisible = () => {
-          if (document.visibilityState === 'visible' && Date.now() - lastAttempt.current >= 60000) void refresh()
-        }
-        document.addEventListener('visibilitychange', onVisible)
         window.addEventListener(CHANGED, refresh)
         return () => {
           active.current = false
           request.current++
-          _optionalChain([abort, 'access', _5 => _5.current, 'optionalAccess', _6 => _6.abort, 'call', _7 => _7()])
-          window.clearInterval(clock)
-          document.removeEventListener('visibilitychange', onVisible)
+          _optionalChain([abort, 'access', _6 => _6.current, 'optionalAccess', _7 => _7.abort, 'call', _8 => _8()])
           window.removeEventListener(CHANGED, refresh)
         }
       }, [refresh])
@@ -142,21 +190,102 @@
         if (runningCount < previous) void refresh()
       }, [runningCount, refresh])
 
-      const { status, data } = state
+      const placePopover = useCallback(() => {
+        if (trigger.current) setPosition(popoverPosition(trigger.current.getBoundingClientRect()))
+      }, [])
+      useEffect(() => {
+        if (!open) return undefined
+        placePopover()
+        window.addEventListener('resize', placePopover)
+        window.addEventListener('scroll', placePopover, true)
+        return () => {
+          window.removeEventListener('resize', placePopover)
+          window.removeEventListener('scroll', placePopover, true)
+        }
+      }, [open, placePopover])
+      useEffect(() => {
+        if (!open) return undefined
+        const onPointerDown = (event) => {
+          if (_optionalChain([trigger, 'access', _9 => _9.current, 'optionalAccess', _10 => _10.contains, 'call', _11 => _11(event.target)]) || _optionalChain([panel, 'access', _12 => _12.current, 'optionalAccess', _13 => _13.contains, 'call', _14 => _14(event.target)])) return
+          setOpen(false)
+        }
+        const onKeyDown = (event) => {
+          if (event.key !== 'Escape') return
+          setOpen(false)
+          _optionalChain([trigger, 'access', _15 => _15.current, 'optionalAccess', _16 => _16.focus, 'call', _17 => _17()])
+        }
+        document.addEventListener('pointerdown', onPointerDown, true)
+        document.addEventListener('keydown', onKeyDown)
+        return () => {
+          document.removeEventListener('pointerdown', onPointerDown, true)
+          document.removeEventListener('keydown', onKeyDown)
+        }
+      }, [open])
+      const closePopover = useCallback(() => {
+        setOpen(false)
+        _optionalChain([trigger, 'access', _18 => _18.current, 'optionalAccess', _19 => _19.focus, 'call', _20 => _20()])
+      }, [])
+      const togglePopover = useCallback(() => {
+        if (open) {
+          setOpen(false)
+          return
+        }
+        placePopover()
+        setOpen(true)
+      }, [open, placePopover])
+
+      const { status, data, error } = state
       const display = data ? formatMoney(data) : status === 'error' ? '—' : '…'
       const label = `${t('balance')} ${display}`
-      return h('span', {
+      const errorText = status === 'error' && error && error !== 'not-configured' ? t(_nullishCoalesce(ERROR_KEYS[error], () => ( 'networkFailed'))) : ''
+      const triggerButton = h('button', {
+        ref: trigger,
+        type: 'button',
         className: 'newapi-balance-dock',
         'data-newapi-balance': '',
-        role: 'status',
         'aria-label': label,
-        title: label,
-      }, h(BalanceIcon), h('span', { className: 'newapi-balance-value' }, display))
+        'aria-haspopup': 'dialog',
+        'aria-expanded': open ? 'true' : 'false',
+        onClick: togglePopover,
+      }, h(BalanceIcon), h('span', { className: 'newapi-balance-value', 'aria-live': 'polite' }, display))
+      const popover = open && position ? createPortal(h('div', {
+        ref: panel,
+        className: 'newapi-popover',
+        role: 'dialog',
+        'aria-label': t('configTitle'),
+        'data-newapi-config': '',
+        style: { left: position.left, top: position.top, bottom: position.bottom, width: position.width, maxHeight: position.maxHeight },
+      },
+      h('div', { className: 'newapi-popover-header' },
+        h('div', null,
+          h('p', { className: 'newapi-popover-title' }, t('configTitle')),
+          h('div', { className: 'newapi-popover-balance' },
+            h(BalanceIcon),
+            h('span', null, display),
+            errorText ? h('p', { className: 'newapi-popover-balance-error', role: 'status' }, errorText) : null,
+          ),
+        ),
+        h('div', { className: 'newapi-popover-actions' },
+          h('button', {
+            type: 'button', className: 'newapi-icon-button', 'data-newapi-refresh': '',
+            'data-spinning': busy ? 'true' : undefined, disabled: busy,
+            'aria-label': t('refreshBalance'), onClick: () => { void refresh() },
+          }, h(RefreshIcon)),
+          h('button', {
+            type: 'button', className: 'newapi-icon-button', 'data-newapi-close': '',
+            'aria-label': t('closeConfig'), onClick: closePopover,
+          }, h(CloseIcon)),
+        ),
+      ),
+      h(SettingsForm, { t, embedded: true }),
+      ), document.body) : null
+      return h(React.Fragment, null, triggerButton, popover)
     }
 
-    function SettingsForm({ t }) {
+    function SettingsForm({ t, embedded = false }) {
       const [values, setValues] = useState({ siteUrl: '', userId: '', accessToken: '' })
       const [hasSavedToken, setHasSavedToken] = useState(false)
+      const [maskedToken, setMaskedToken] = useState('')
       const [load, setLoad] = useState('loading')
       const [errors, setErrors] = useState({})
       const [notice, setNotice] = useState({ text: '', error: false })
@@ -173,9 +302,10 @@
           .then(response => { if (!response.ok) throw new Error(`HTTP ${response.status}`); return response.json() })
           .then(result => {
             if (!alive.current) return
-            if (!_optionalChain([result, 'optionalAccess', _8 => _8.ok])) throw new Error('configuration unavailable')
+            if (!_optionalChain([result, 'optionalAccess', _21 => _21.ok])) throw new Error('configuration unavailable')
             setValues({ siteUrl: _nullishCoalesce(result.siteUrl, () => ( '')), userId: _nullishCoalesce(result.userId, () => ( '')), accessToken: '' })
             setHasSavedToken(result.hasAccessToken === true)
+            setMaskedToken(typeof result.maskedAccessToken === 'string' ? result.maskedAccessToken : '')
             setLoad('ready')
           })
           .catch(() => { if (alive.current) setLoad('failed') })
@@ -222,16 +352,17 @@
           })
           let result = null
           try { result = await response.json() } catch (e3) {}
-          if (!response.ok || !_optionalChain([result, 'optionalAccess', _9 => _9.ok])) {
-            const key = _nullishCoalesce(ERROR_KEYS[_optionalChain([result, 'optionalAccess', _10 => _10.error])], () => ( 'saveFailed'))
-            if (_optionalChain([result, 'optionalAccess', _11 => _11.error]) === 'invalid-site') setErrors({ siteUrl: t(key) })
-            else if (_optionalChain([result, 'optionalAccess', _12 => _12.error]) === 'invalid-user-id') setErrors({ userId: t(key) })
-            else if (_optionalChain([result, 'optionalAccess', _13 => _13.error]) === 'missing-token' || _optionalChain([result, 'optionalAccess', _14 => _14.error]) === 'invalid-token') setErrors({ accessToken: t(key) })
+          if (!response.ok || !_optionalChain([result, 'optionalAccess', _22 => _22.ok])) {
+            const key = _nullishCoalesce(ERROR_KEYS[_optionalChain([result, 'optionalAccess', _23 => _23.error])], () => ( 'saveFailed'))
+            if (_optionalChain([result, 'optionalAccess', _24 => _24.error]) === 'invalid-site') setErrors({ siteUrl: t(key) })
+            else if (_optionalChain([result, 'optionalAccess', _25 => _25.error]) === 'invalid-user-id') setErrors({ userId: t(key) })
+            else if (_optionalChain([result, 'optionalAccess', _26 => _26.error]) === 'missing-token' || _optionalChain([result, 'optionalAccess', _27 => _27.error]) === 'invalid-token') setErrors({ accessToken: t(key) })
             else setNotice({ text: t(key), error: true })
             return
           }
           if (!alive.current) return
           setHasSavedToken(result.hasAccessToken === true)
+          setMaskedToken(typeof result.maskedAccessToken === 'string' ? result.maskedAccessToken : '')
           setValues({ siteUrl: result.siteUrl, userId: result.userId, accessToken: '' })
           setNotice({ text: t('saved'), error: false })
           window.dispatchEvent(new Event(CHANGED))
@@ -240,8 +371,8 @@
             const probe = await fetch(API, { cache: 'no-store', credentials: 'same-origin', signal: controller.signal })
             const reading = await probe.json()
             if (!alive.current) return
-            if (_optionalChain([reading, 'optionalAccess', _15 => _15.ok])) setNotice({ text: `${t('saved')} · ${t('currentBalance')}${formatMoney(reading)}`, error: false })
-            else setNotice({ text: `${t('saved')} · ${t(_nullishCoalesce(ERROR_KEYS[_optionalChain([reading, 'optionalAccess', _16 => _16.error])], () => ( 'networkFailed')))}`, error: true })
+            if (_optionalChain([reading, 'optionalAccess', _28 => _28.ok])) setNotice({ text: embedded ? t('saved') : `${t('saved')} ${t('currentBalance')}${formatMoney(reading)}`, error: false })
+            else setNotice({ text: `${t('saved')} ${t(_nullishCoalesce(ERROR_KEYS[_optionalChain([reading, 'optionalAccess', _29 => _29.error])], () => ( 'networkFailed')))}`, error: true })
           } catch (e4) {
             if (alive.current) setNotice({ text: t('savedUnverified'), error: true })
           }
@@ -256,7 +387,7 @@
       if (load === 'loading') return h('p', { className: 'newapi-settings-lead' }, t('loadingSettings'))
       if (load === 'failed') return h('p', { className: 'newapi-settings-error', role: 'alert' }, t('loadFailed'))
 
-      const field = (id, fieldName, label, hint, props = {}) => {
+      const field = (id, fieldName, label, hint, props = {}, extra = null) => {
         const error = errors[fieldName]
         return h('div', { className: 'newapi-settings-field', key: fieldName },
           h('label', { htmlFor: id }, label),
@@ -266,6 +397,7 @@
             'aria-describedby': `${id}-hint${error ? ` ${id}-error` : ''}`,
             onChange: update(fieldName), ...props,
           }),
+          extra,
           h('p', { className: 'newapi-settings-hint', id: `${id}-hint` }, hint),
           error ? h('p', { className: 'newapi-settings-error', id: `${id}-error`, role: 'alert' }, error) : null,
         )
@@ -275,7 +407,11 @@
         h('p', { className: 'newapi-settings-lead' }, t('settingsIntro')),
         field(siteId, 'siteUrl', t('siteUrl'), t('siteUrlHint'), { type: 'url', inputMode: 'url', placeholder: 'https://newapi.example.com', autoComplete: 'url' }),
         field(userIdInputId, 'userId', t('userId'), t('userIdHint'), { type: 'text', inputMode: 'numeric', placeholder: '12345', autoComplete: 'off' }),
-        field(tokenId, 'accessToken', t('accessToken'), t('accessTokenHint'), { type: 'password', placeholder: hasSavedToken ? t('tokenSavedPlaceholder') : t('tokenPlaceholder'), autoComplete: 'new-password' }),
+        field(tokenId, 'accessToken', t('accessToken'), t('accessTokenHint'), { type: 'password', placeholder: hasSavedToken ? t('tokenSavedPlaceholder') : t('tokenPlaceholder'), autoComplete: 'new-password' },
+          maskedToken ? h('p', { className: 'newapi-token-mask', 'data-newapi-masked-token': '' },
+            h('span', null, t('savedTokenLabel')),
+            h('code', null, maskedToken),
+          ) : null),
         h('div', { className: 'newapi-settings-footer' },
           h('button', { className: 'newapi-settings-save', type: 'submit', disabled: saving }, saving ? t('saving') : t('save')),
           notice.text ? h('p', { className: 'newapi-settings-notice', role: 'status', 'data-tone': notice.error ? 'error' : 'ok' }, notice.text) : null,
@@ -300,8 +436,12 @@
         const disposeLocale = ctx.locale.register('newapiBalance', {
           en: {
             balance: 'New API balance',
+            configTitle: 'New API settings',
+            refreshBalance: 'Refresh balance',
+            closeConfig: 'Close settings',
+            savedTokenLabel: 'Saved token:',
             settingsSummary: 'New API site, user ID, and access token',
-            settingsIntro: 'Enter your New API account details. The access token is sent only to this local DSH host and is never shown again after saving.',
+            settingsIntro: 'Enter your New API account details. The full access token is sent only to this local DSH host; after saving, only its masked preview is shown.',
             siteUrl: 'Site URL',
             siteUrlHint: 'Root address of your New API site, for example https://newapi.example.com. Use HTTPS for remote sites.',
             siteInvalid: 'Enter a valid New API site address. Use HTTPS unless the site is localhost.',
@@ -309,14 +449,14 @@
             userIdHint: 'Your New-Api-User number from New API account details. This is not your login name, email, or model API key.',
             userIdInvalid: 'Enter the numeric New API user ID (a positive whole number), not your login name or email.',
             accessToken: 'Access token',
-            accessTokenHint: 'A personal Access Token from New API settings, not a sk- model API key. Leave blank to keep the saved token.',
+            accessTokenHint: 'A personal Access Token from New API settings, not a sk- model API key. Leave blank to keep the saved token, or enter a new one to replace it.',
             tokenPlaceholder: 'Paste your New API access token',
-            tokenSavedPlaceholder: 'Saved — leave blank to keep it',
+            tokenSavedPlaceholder: 'Leave blank to keep it, or enter a new token',
             tokenRequired: 'Enter your New API access token.',
             tokenInvalid: 'The access token must not contain whitespace.',
             save: 'Save',
             saving: 'Saving…',
-            saved: 'Saved. Your New API balance will update below the composer.',
+            saved: 'Saved.',
             savedUnverified: 'Saved, but the balance could not be checked yet. Check the site address and network.',
             loadingSettings: 'Loading New API settings…',
             loadFailed: 'Could not load New API settings. Refresh the page and try again.',
@@ -329,8 +469,12 @@
           },
           zh: {
             balance: 'New API 余额',
+            configTitle: 'New API 设置',
+            refreshBalance: '刷新余额',
+            closeConfig: '关闭设置',
+            savedTokenLabel: '已保存：',
             settingsSummary: 'New API 站点、用户 ID 与访问令牌',
-            settingsIntro: '填写你的 New API 账户信息。访问令牌只提交给本机 DSH，保存后不会再次显示。',
+            settingsIntro: '填写你的 New API 账户信息。完整访问令牌只提交给本机 DSH，保存后只显示中间用星号遮挡的预览。',
             siteUrl: '站点地址',
             siteUrlHint: 'New API 站点根地址，例如 https://newapi.example.com。非本机地址必须使用 HTTPS。',
             siteInvalid: '请输入有效的 New API 站点地址。非 localhost 地址必须使用 HTTPS。',
@@ -338,14 +482,14 @@
             userIdHint: 'New API 账户信息中的 New-Api-User 数字编号。不是登录用户名、邮箱或模型 API Key。',
             userIdInvalid: '请输入纯数字的 New API 用户 ID，不是登录用户名或邮箱。',
             accessToken: '访问令牌（Access Token）',
-            accessTokenHint: '在 New API 个人设置中生成的访问令牌，不是 sk- 开头的模型 API Key。留空表示保留已保存的令牌。',
+            accessTokenHint: '在 New API 个人设置中生成的访问令牌，不是 sk- 开头的模型 API Key。留空表示保留已保存的令牌；输入新令牌可替换。',
             tokenPlaceholder: '粘贴 New API 访问令牌',
-            tokenSavedPlaceholder: '已保存，留空保持不变',
+            tokenSavedPlaceholder: '留空保持不变，或输入新令牌替换',
             tokenRequired: '请填写 New API 访问令牌。',
             tokenInvalid: '访问令牌不能包含空白字符。',
             save: '保存并验证',
             saving: '正在保存…',
-            saved: '已保存，输入框下方会显示你的 New API 余额。',
+            saved: '已保存。',
             savedUnverified: '已保存，但暂时无法验证余额。请检查站点地址或网络。',
             loadingSettings: '正在读取 New API 设置…',
             loadFailed: '无法读取 New API 设置。请刷新页面后重试。',
@@ -364,13 +508,13 @@
           order: 2,
           locale: 'newapiBalance',
         }, Balance))
-        ctx.effect(() => () => _optionalChain([unregisterBalance, 'optionalCall', _17 => _17()]))
+        ctx.effect(() => () => _optionalChain([unregisterBalance, 'optionalCall', _30 => _30()]))
         const unregisterSettings = ctx.slots.inject('plugins.row.config', () => ctx.slots.register({
           name: 'plugins.row.config',
           key: 'dsh-newapi-balance#newapi-balance',
           locale: 'newapiBalance',
         }, SettingsPanel))
-        ctx.effect(() => () => _optionalChain([unregisterSettings, 'optionalCall', _18 => _18()]))
+        ctx.effect(() => () => _optionalChain([unregisterSettings, 'optionalCall', _31 => _31()]))
       },
     }
   },

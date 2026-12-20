@@ -2,7 +2,7 @@
 
 在 DeepSeek Harness（DSH）输入框下方的状态栏显示 New API 账户余额：一个小钱包图标和金额，不显示“余额”文字。
 
-这是一个通用的 [New API](https://github.com/QuantumNous/new-api) 插件，不绑定某个站点。默认只显示图标和金额；无障碍标签与浏览器原生悬停提示仍是“New API 余额”。
+这是一个通用的 [New API](https://github.com/QuantumNous/new-api) 插件，不绑定某个站点。默认只显示图标和金额，没有悬停浮层；点击它会展开配置面板，里面有刷新余额的图标按钮。
 
 ## 安装
 
@@ -32,28 +32,29 @@
 
 ## 填写站点信息
 
-安装后打开 **Plugins → New API balance** 的插件配置页，填写三项并点“保存并验证”：
+安装后直接点击输入框下方的余额读数，或者打开 **Plugins → New API balance** 的插件配置页，填写三项并点“保存并验证”：
 
 | 字段 | 填什么 | 不要填什么 |
 | --- | --- | --- |
 | **站点地址** | 你的 New API 站点根地址，例如 `https://newapi.example.com`。公网地址必须使用 HTTPS。 | 不是控制台里某个页面的地址；不要带 `/api` 或 `/v1` 路径（误粘贴这两个后缀会自动去掉）。`http://localhost` 仅用于本机调试。 |
 | **数字用户 ID** | New API 的 `New-Api-User` 数值，即你的账户数字 ID，例如 `12345`。必须是正整数。 | **不是登录用户名、邮箱、显示名**，也不是 API Key。有些站点不在界面展示这个数字，可询问站点管理员。 |
-| **访问令牌（Access Token）** | 在 New API 个人设置 / 访问令牌中生成的个人访问令牌。输入框是密码框，保存后不再显示。 | 不是 `sk-` 开头的模型 API Key。 |
+| **访问令牌（Access Token）** | 在 New API 个人设置 / 访问令牌中生成的个人访问令牌。输入框是密码框，保存后完整令牌不回显；配置面板只显示首尾少量字符、中间用 `*` 遮挡的预览。 | 不是 `sk-` 开头的模型 API Key。 |
 
-保存时会检查格式并尝试读取一次账户钱包：成功会显示当前余额；如果站点拒绝，会明确提示检查“数字用户 ID 与访问令牌是否属于同一账户”。以后只改站点地址或用户 ID 时，访问令牌留空即可保留已保存的令牌。
+保存时会检查格式并尝试读取一次账户钱包：成功会显示当前余额；如果站点拒绝，会明确提示检查“数字用户 ID 与访问令牌是否属于同一账户”。以后只改站点地址或用户 ID 时，访问令牌留空即可保留已保存的令牌；输入新令牌会替换旧令牌并更新遮挡预览。点击面板右上角的刷新图标可立即重新读取余额，按 `Esc` 或点击面板外可关闭。
 
 > 为什么不是“站点用户名”？ New API 的 `/api/user/self` 在请求头 `New-Api-User` 中要求的是数字用户 ID；把登录用户名填进去会被拒绝。因此这里明确使用“数字用户 ID”，没有设置一个会误导人的用户名字段。
 
 ## 余额刷新时机
 
-- 打开会话时读取一次；DSH 的运行中会话数量下降（生成回合结束）时自动更新。
-- 5 分钟低频兜底；页面从后台回到前台且读数超过 60 秒时也会更新。宿主端合并并发请求。
+- 余额读数首次显示时立即主动读取一次。
+- 自动更新只保留在会话结束时：DSH 的运行中会话数量下降（生成回合结束）时读取一次。没有 5 分钟定时器，也没有切回前台时的自动读取。
+- 需要随时读取时，点击余额读数，再点配置面板里的刷新余额图标。保存设置时也会验证并读取一次；宿主端合并并发请求。
 - 读取失败时保留上次成功的数字；尚未读取时显示 `…`，失败且没有旧数据时显示 `—`。
 - 余额反映读取时刻的钱包数值，不是逐 token 的实时账本。
 
 ## 隐私与存储
 
-三项设置由 DSH 宿主的凭据存储（`ctx.credentials`）保存为 `NEWAPI_BALANCE_SITE_URL`、`NEWAPI_BALANCE_USER_ID`、`NEWAPI_BALANCE_ACCESS_TOKEN`。访问令牌只发给用户填写的站点，不进入前端 JavaScript 代码、不写入仓库，也不会在配置查询接口中返回；接口只返回 `hasAccessToken` 布尔状态。
+三项设置由 DSH 宿主的凭据存储（`ctx.credentials`）保存为 `NEWAPI_BALANCE_SITE_URL`、`NEWAPI_BALANCE_USER_ID`、`NEWAPI_BALANCE_ACCESS_TOKEN`。访问令牌只发给用户填写的站点，不进入前端 JavaScript 代码、不写入仓库。完整令牌不会从宿主的配置查询接口返回；接口只返回 `hasAccessToken` 和 `maskedAccessToken`（首尾少量字符、中间为 `*` 的预览）。
 
 - `GET <站点>/api/status`：读取 `quota_per_unit` 与 `quota_display_type`（USD/CNY）。
 - `GET <站点>/api/user/self`：使用 `Authorization: Bearer <Access Token>` 和 `New-Api-User: <数字用户 ID>`，读取 `data.quota` 并换算为账户钱包余额。
@@ -68,8 +69,8 @@
 
 `client.js` 已随仓库提交，直接安装不需要构建。修改 `src/client.jsx` 后安装 `sucrase@3.35.1`，把 `NODE_PATH` 指向其 `node_modules`，再运行 `node build.mjs`。
 
-- `node client.test.mjs`：验证图标与金额的底部读数、原生配置页插槽、已移除模型标签替换。
-- `host.test.mjs`：使用真实 Cordis Context、模拟 DSH 凭据和远端响应，覆盖配置字段校验、凭据不回显、钱包/币种换算、错误分类、缓存失效与并发合并。需要 DSH 自带运行时环境（`DSH_INSTALL_DIR`）。
+- `node client.test.mjs`：验证可点击的图标与金额读数、点击配置面板、刷新/关闭图标、遮挡令牌预览，以及已移除的定时器和悬停提示。
+- `host.test.mjs`：使用真实 Cordis Context、模拟 DSH 凭据和远端响应，覆盖配置字段校验、完整令牌不回显而只返回遮挡预览、钱包/币种换算、错误分类、缓存失效与并发合并。需要 DSH 自带运行时环境（`DSH_INSTALL_DIR`）。
 
 ## 许可与署名
 

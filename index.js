@@ -11,6 +11,14 @@ const LOOPBACK = new Set(['localhost', '127.0.0.1', '::1'])
 const credentialValue = (credential) => typeof credential === 'string' ? credential : credential?.value
 const codedError = (code) => Object.assign(new Error(code), { code })
 
+/** A write-only secret may be previewed only with its middle replaced by asterisks. */
+function maskAccessToken(token) {
+  if (!token) return ''
+  if (token.length <= 8) return '*'.repeat(token.length)
+  const edge = token.length >= 16 ? 4 : 2
+  return token.slice(0, edge) + '*'.repeat(token.length - edge * 2) + token.slice(-edge)
+}
+
 /** Normalize a user-entered New API site root. Percent/base paths are not supported. */
 function normalizeSite(input) {
   if (typeof input !== 'string' || input.length > 2048) return undefined
@@ -47,7 +55,8 @@ async function readJson(request) {
 
 /**
  * The browser only asks for a sanitized snapshot. Credentials are read and
- * written by DSH on the host; the access token is never returned to the page.
+ * written by DSH on the host; the full access token is never returned to the
+ * page. Its masked preview keeps only the first and last few characters.
  */
 export function apply(ctx) {
   let pending
@@ -67,7 +76,7 @@ export function apply(ctx) {
     const siteUrl = credentialValue(siteHit) ?? ''
     const userId = credentialValue(userHit) ?? ''
     const token = credentialValue(tokenHit) ?? ''
-    return { siteUrl, userId, accessToken: token, hasAccessToken: token.length > 0 }
+    return { siteUrl, userId, accessToken: token, hasAccessToken: token.length > 0, maskedAccessToken: maskAccessToken(token) }
   }
 
   async function saveSettings(input) {
@@ -89,7 +98,7 @@ export function apply(ctx) {
     await ctx.credentials.set(USER_REF, userId)
     await ctx.credentials.set(TOKEN_REF, accessToken)
     invalidate()
-    return { siteUrl, userId, hasAccessToken: true }
+    return { siteUrl, userId, hasAccessToken: true, maskedAccessToken: maskAccessToken(accessToken) }
   }
 
   async function query() {
@@ -177,7 +186,7 @@ export function apply(ctx) {
       if (method === 'GET') {
         try {
           const settings = await readSettings()
-          send(response, 200, { ok: true, siteUrl: settings.siteUrl, userId: settings.userId, hasAccessToken: settings.hasAccessToken })
+          send(response, 200, { ok: true, siteUrl: settings.siteUrl, userId: settings.userId, hasAccessToken: settings.hasAccessToken, maskedAccessToken: settings.maskedAccessToken })
         } catch {
           send(response, 500, { ok: false, error: 'save-failed' })
         }

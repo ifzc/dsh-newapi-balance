@@ -89,10 +89,11 @@ const balanceRoute = routes.get(BALANCE)
 const configRoute = routes.get(CONFIG)
 
 // Configuration API is authenticated by the route policy, never returns the
-// token, validates each field, and saves to credential storage.
+// full token, validates each field, and saves to credential storage. The only
+// token preview has its middle replaced by asterisks.
 let response = await call(configRoute)
 assert.equal(response.status, 200)
-assert.deepEqual(response.body, { ok: true, siteUrl: '', userId: '', hasAccessToken: false })
+assert.deepEqual(response.body, { ok: true, siteUrl: '', userId: '', hasAccessToken: false, maskedAccessToken: '' })
 for (const [input, code] of [
   [{ siteUrl: 'http://example.org', userId: '42', accessToken: 'test-access-token' }, 'invalid-site'],
   [{ siteUrl: 'https://example.org/v2', userId: '42', accessToken: 'test-access-token' }, 'invalid-site'],
@@ -114,13 +115,13 @@ assert.deepEqual(response.body, { ok: false, error: 'missing-token' })
 assert.equal(stored.size, 0, 'invalid input does not write credentials')
 response = await call(configRoute, { method: 'POST', body: { siteUrl: 'https://newapi.example.com/v1/', userId: ' 0042 ', accessToken: ' test-access-token ' } })
 assert.equal(response.status, 200)
-assert.deepEqual(response.body, { ok: true, siteUrl: origin, userId: '42', hasAccessToken: true })
+assert.deepEqual(response.body, { ok: true, siteUrl: origin, userId: '42', hasAccessToken: true, maskedAccessToken: 'test*********oken' })
 assert.equal(JSON.stringify(response.body).includes('test-access-token'), false)
 assert.equal(stored.get(SITE), origin)
 assert.equal(stored.get(USER), '42')
 assert.equal(stored.get(TOKEN), 'test-access-token')
 response = await call(configRoute)
-assert.deepEqual(response.body, { ok: true, siteUrl: origin, userId: '42', hasAccessToken: true })
+assert.deepEqual(response.body, { ok: true, siteUrl: origin, userId: '42', hasAccessToken: true, maskedAccessToken: 'test*********oken' })
 assert.equal(JSON.stringify(response.body).includes('test-access-token'), false)
 
 // Saving without retyping the token preserves it. Localhost HTTP is allowed
@@ -187,6 +188,8 @@ assert.equal(response.body.updatedAt, lastUpdated, 'the last successful reading 
 respond = async (path) => path === '/api/status' ? status : account(250000)
 response = await call(configRoute, { method: 'POST', body: { siteUrl: origin, userId: '42', accessToken: 'rotated-access-token' } })
 assert.equal(response.status, 200)
+assert.equal(response.body.maskedAccessToken, 'rota************oken')
+assert.equal(JSON.stringify(response.body).includes('rotated-access-token'), false)
 expectedToken = 'rotated-access-token'
 response = await call(balanceRoute)
 assert.equal(response.body.available, 0.5)
@@ -223,4 +226,4 @@ const bundle = JSON.parse(fs.readFileSync(new URL('./package.json', import.meta.
 assert.equal(bundle.name, 'dsh-newapi-balance')
 for (const file of bundle.files.filter(x => !x.includes('*')).concat(['client.js'])) assert.ok(fs.statSync(new URL('./' + file, import.meta.url)).isFile(), file)
 assert.ok(fs.readFileSync(new URL('./icon.svg', import.meta.url), 'utf8').startsWith('<svg '))
-console.log('PASS: New API config form persistence and validation, credential isolation, wallet/currency conversion, stale success, cache invalidation, coalescing, metadata')
+console.log('PASS: New API config validation, masked token preview, credential isolation, wallet/currency conversion, stale success, cache invalidation, coalescing, metadata')
